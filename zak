@@ -1,0 +1,115 @@
+import javax.swing.*;
+import javax.imageio.ImageIO;
+import java.awt.BorderLayout;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import Model.ImageInfo;
+
+public class InterfaceGraphique extends JFrame {
+
+    File imageACacher;
+    File imageALire;
+    JTextArea message = new JTextArea();
+    JTextArea resultat = new JTextArea();
+    DefaultListModel<String> historique = new DefaultListModel<>();
+
+    public InterfaceGraphique() {
+        // Onglet 1 : cacher
+        JButton choisir1 = new JButton("Choisir une image");
+        choisir1.addActionListener(e -> {
+            imageACacher = choisirImage();
+            choisir1.setText(imageACacher == null ? "Choisir une image" : imageACacher.getName());
+        });
+        JButton cacher = new JButton("Cacher le message");
+        cacher.addActionListener(e -> cacher());
+
+        // Onglet 2 : extraire
+        JButton choisir2 = new JButton("Choisir une image");
+        choisir2.addActionListener(e -> {
+            imageALire = choisirImage();
+            resultat.setText("");
+            choisir2.setText(imageALire == null ? "Choisir une image" : imageALire.getName());
+        });
+        JButton extraire = new JButton("Extraire le message");
+        extraire.addActionListener(e -> extraire());
+        resultat.setEditable(false);
+
+        JTabbedPane onglets = new JTabbedPane();
+        onglets.addTab("Cacher", creerPage(choisir1, message, cacher));
+        onglets.addTab("Extraire", creerPage(choisir2, resultat, extraire));
+        onglets.addTab("Historique", new JScrollPane(new JList<>(historique)));
+        add(onglets);
+
+        setTitle("STEGO");
+        setSize(600, 400);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setVisible(true);
+    }
+
+    // Une page : un bouton en haut, du texte au milieu, un bouton en bas
+    JPanel creerPage(JButton haut, JTextArea texte, JButton bas) {
+        texte.setLineWrap(true);
+        texte.setWrapStyleWord(true);
+        JPanel page = new JPanel(new BorderLayout());
+        page.add(haut, BorderLayout.NORTH);
+        page.add(new JScrollPane(texte), BorderLayout.CENTER);
+        page.add(bas, BorderLayout.SOUTH);
+        return page;
+    }
+
+    // Renvoie null si on annule
+    File choisirImage() {
+        JFileChooser fenetre = new JFileChooser();
+        if (fenetre.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            return fenetre.getSelectedFile();
+        }
+        return null;
+    }
+
+    void afficher(String texte) {
+        JOptionPane.showMessageDialog(this, texte);
+    }
+
+    void cacher() {
+        if (imageACacher == null || message.getText().trim().isEmpty()) {
+            afficher("Choisissez une image et écrivez un message.");
+            return;
+        }
+        try {
+            BufferedImage image = ImageIO.read(imageACacher);
+            String nom = imageACacher.getName();
+            int point = nom.lastIndexOf('.');
+            if (image == null || point == -1) {
+                afficher("Image invalide.");
+                return;
+            }
+            ImageInfo info = new ImageInfo(imageACacher, nom.substring(point + 1), image);
+            File sortie = new File(imageACacher.getParentFile(), nom.substring(0, point) + "_cachee.png");
+            byte[] octets = message.getText().getBytes(StandardCharsets.UTF_8);
+            new SteganographieEncoder().encode(imageACacher, sortie, info, octets, false);
+            historique.addElement("Encodage : " + sortie.getName());
+            afficher("Message caché dans " + sortie.getAbsolutePath());
+        } catch (Exception ex) {
+            afficher("Erreur : " + ex.getMessage());
+        }
+    }
+
+    void extraire() {
+        if (imageALire == null) {
+            afficher("Choisissez une image.");
+            return;
+        }
+        try {
+            resultat.setText(new SteganographieDecoder().decode(imageALire));
+            historique.addElement("Extraction : " + imageALire.getName());
+        } catch (Exception ex) {
+            afficher("Erreur : " + ex.getMessage());
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new InterfaceGraphique());
+    }
+}
